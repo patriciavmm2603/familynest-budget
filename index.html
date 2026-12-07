@@ -2811,6 +2811,11 @@
         transition: opacity .15s ease, transform .15s ease;
       }
       .kb-info-bubble.show { opacity: 1; transform: none; }
+      .kb-payee-toggle { font-size: .78rem; padding: .08rem .45rem; white-space: nowrap; vertical-align: middle; }
+      .kb-payee-detail td { background: rgba(128, 100, 60, .07); }
+      .kb-payee-txns { width: 100%; border-collapse: collapse; }
+      .kb-payee-txns td { padding: .32rem .5rem; border-bottom: 1px dashed rgba(128, 100, 60, .25); font-size: .9rem; background: transparent; }
+      .kb-payee-txns tr:last-child td { border-bottom: none; }
 </style>
   
   <link rel="manifest" href="/manifest.webmanifest">
@@ -6257,9 +6262,10 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
             ${budgetSortHeader("Remaining", "Remaining low-high", "Remaining high-low", "money")}
             <th class="pct">% Income</th><th></th>
           </tr></thead><tbody>`,
-          rows.length ? rows.map(row =>
-            `<tr><td class="paid-check"><input type="checkbox" data-toggle-budget-paid="${row.id}" ${row.manualPaid || (row.status === "Paid" && Number(row.remainingAmount || 0) <= 0) ? "checked" : ""} aria-label="Mark ${escapeHtml(row.payee)} paid"></td><td>${escapeHtml(row.dueDay)}</td><td><strong>${escapeHtml(row.payee)}</strong></td><td>${escapeHtml(row.category)}</td><td><select data-budget-expense-type="${row.id}" aria-label="Fixed or Flexible for ${escapeHtml(row.payee)}"><option value="Fixed" ${expenseTypeForLine(row) === "Fixed" ? "selected" : ""}>Fixed</option><option value="Flexible" ${expenseTypeForLine(row) === "Flexible" ? "selected" : ""}>Flexible</option></select></td><td>${budgetStatusPill(row)}</td><td>${row.notes ? escapeHtml(row.notes) : `<span class="muted">—</span>`}</td><td class="money">${money.format(row.amount)}</td><td class="money">${money.format(row.paidAmount || 0)}</td><td class="money">${monthlyPlanRemainingPill(row)}</td><td class="pct">${Math.round(Number(row.amount || 0) / incomeForPct * 100)}%</td><td class="right"><button class="ghost" type="button" data-edit-budget="${row.id}">Edit</button></td></tr>`
-          ).join("") : `<tr><td colspan="12"><div class="empty">No lines are visible with the current filters.</div></td></tr>`,
+          rows.length ? rows.map(row => {
+            const ptxns = payeeTransactions(month, row);
+            const detailRow = `<tr class="kb-payee-detail" data-payee-detail="${row.id}" style="display:none"><td colspan="12">${ptxns.length ? `<table class="kb-payee-txns"><tbody>${ptxns.map(t => `<tr><td>${escapeHtml(t.date)}</td><td>${escapeHtml(t.description)}</td><td>${escapeHtml(t.owner || "")}</td><td class="money">${money.format(t.amount)}</td></tr>`).join("")}</tbody></table>` : `<span class="muted small">No transactions matched to this payee yet this month.</span>`}</td></tr>`;
+            return `<tr><td class="paid-check"><input type="checkbox" data-toggle-budget-paid="${row.id}" ${row.manualPaid || (row.status === "Paid" && Number(row.remainingAmount || 0) <= 0) ? "checked" : ""} aria-label="Mark ${escapeHtml(row.payee)} paid"></td><td>${escapeHtml(row.dueDay)}</td><td><strong>${escapeHtml(row.payee)}</strong> <button class="ghost kb-payee-toggle" type="button" data-payee-toggle="${row.id}" aria-expanded="false" title="See transactions for ${escapeHtml(row.payee)}">▸ ${ptxns.length}</button></td><td>${escapeHtml(row.category)}</td><td><select data-budget-expense-type="${row.id}" aria-label="Fixed or Flexible for ${escapeHtml(row.payee)}"><option value="Fixed" ${expenseTypeForLine(row) === "Fixed" ? "selected" : ""}>Fixed</option><option value="Flexible" ${expenseTypeForLine(row) === "Flexible" ? "selected" : ""}>Flexible</option></select></td><td>${budgetStatusPill(row)}</td><td>${row.notes ? escapeHtml(row.notes) : `<span class="muted">—</span>`}</td><td class="money">${money.format(row.amount)}</td><td class="money">${money.format(row.paidAmount || 0)}</td><td class="money">${monthlyPlanRemainingPill(row)}</td><td class="pct">${Math.round(Number(row.amount || 0) / incomeForPct * 100)}%</td><td class="right"><button class="ghost" type="button" data-edit-budget="${row.id}">Edit</button></td></tr>` + detailRow; }).join("") : `<tr><td colspan="12"><div class="empty">No lines are visible with the current filters.</div></td></tr>`,
           `</tbody></table></div></div>`
         ].join("");
         bindBudgetActions();
@@ -6400,6 +6406,14 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
           currentMonth().budgetLines = juneTemplate.map(line => ({ ...line, id: uid("bill"), paycheckId: defaultPaycheckId(line) }));
           render();
         });
+        document.querySelectorAll("[data-payee-toggle]").forEach(btn => btn.addEventListener("click", () => {
+          const detail = document.querySelector(`[data-payee-detail="${btn.dataset.payeeToggle}"]`);
+          if (!detail) return;
+          const open = detail.style.display !== "none";
+          detail.style.display = open ? "none" : "";
+          btn.setAttribute("aria-expanded", String(!open));
+          btn.textContent = btn.textContent.replace(open ? "▾" : "▸", open ? "▸" : "▾");
+        }));
         document.querySelectorAll("[data-toggle-budget-paid]").forEach(box => box.addEventListener("change", () => {
           const line = currentMonth().budgetLines.find(item => item.id === box.dataset.toggleBudgetPaid);
           if (!line) return;
@@ -6591,7 +6605,7 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         document.querySelector("#clearTxnFilters").addEventListener("click", () => { state.transactionSearch = ""; state.transactionFilter = "All"; state.transactionCategoryFilter = "All"; state.transactionSort = "Date newest"; state.selectedTransactionIds = []; renderTransactions(); saveState(); });
         document.querySelector("#applyBulkTxn").addEventListener("click", async () => { const visible = filteredTransactions(month); if (!visible.length) return kbToast("No visible transactions."); if (!await kbConfirm("Update " + visible.length + " visible transactions?")) return; applyBulkTransactionUpdate(month, visible); });
         document.querySelector("#applyBulkSelectedTxn").addEventListener("click", async () => { const selected = selectedTransactions(month); if (!selected.length) return kbToast("Select one or more transactions first."); if (!await kbConfirm("Update " + selected.length + " selected transactions?")) return; applyBulkTransactionUpdate(month, selected); });
-        document.querySelector("#markSelectedPersonal").addEventListener("click", async () => { const selected = selectedTransactions(month).filter(txn => !isIgnoredTransaction(txn)); if (!selected.length) return kbToast("Select active transactions first."); if (!await kbConfirm("Mark " + selected.length + " selected as Personal?")) return; markTransactionsPersonal(month, selected); });
+        document.querySelector("#markSelectedPersonal").addEventListener("click", () => { const selected = selectedTransactions(month).filter(txn => !isIgnoredTransaction(txn)); if (!selected.length) return kbToast("Select active transactions first."); openModal("Mark as Personal", [`<p class="small muted" style="margin-bottom:.8rem">Whose personal money is this? The ${selected.length} selected line${selected.length === 1 ? "" : "s"} will be marked Personal and cleared from review.</p><div class="toolbar" style="justify-content:flex-start;gap:.5rem;flex-wrap:wrap"><button type="button" data-personal-owner="Patricia">Patricia</button><button type="button" data-personal-owner="Alec">Alec</button><button type="button" data-personal-owner="Split">Split 50/50</button><button type="button" class="secondary" data-personal-owner="">Cancel</button></div>`].join("")); document.querySelectorAll("[data-personal-owner]").forEach(btn => btn.addEventListener("click", () => { const who = btn.dataset.personalOwner; closeModal(); if (!who) return; markTransactionsPersonal(month, selected, who); kbToast(selected.length + " line" + (selected.length === 1 ? "" : "s") + " marked Personal (" + who + ")."); })); });
         document.querySelector("#ignoreSelectedTxn").addEventListener("click", async () => { const selected = selectedTransactions(month).filter(txn => !isIgnoredTransaction(txn)); if (!selected.length) return kbToast("Select active transactions first."); const reason = (await kbPrompt("Why ignore these lines?", "Statement overlap / already handled in another month")) || "Ignored / excluded from this month"; if (!await kbConfirm("Ignore " + selected.length + " selected transactions? They will stay saved but stop counting in review/totals.")) return; ignoreTransactions(month, selected, reason); renderTransactions(); });
         document.querySelector("#restoreSelectedTxn").addEventListener("click", async () => { const selected = selectedTransactions(month).filter(isIgnoredTransaction); if (!selected.length) return kbToast("Select ignored transactions first."); if (!await kbConfirm("Restore " + selected.length + " ignored transactions?")) return; restoreIgnoredTransactions(selected); renderTransactions(); });
         document.querySelector("#selectVisibleTxn").addEventListener("click", () => { const ids = new Set(state.selectedTransactionIds || []); rows.forEach(txn => ids.add(txn.id)); state.selectedTransactionIds = [...ids]; renderTransactions(); saveState(); });
@@ -6636,12 +6650,13 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         applyBillPaymentStatuses(month); renderTransactions(); saveState();
       }
 
-      function markTransactionsPersonal(month, transactions) {
-        const owner = document.querySelector("[name='bulkOwner']").value;
+      function markTransactionsPersonal(month, transactions, chosenOwner) {
+        const owner = chosenOwner || document.querySelector("[name='bulkOwner']")?.value || "";
         transactions.filter(txn => !isIgnoredTransaction(txn)).forEach(txn => {
           txn.category = "Personal";
           txn.billId = "";
-          if (owner) txn.owner = owner;
+          if (owner === "Split") { txn.owner = "Shared"; applyEvenPersonalSplit(txn); }
+          else if (owner) { txn.owner = owner; delete txn.personalSplit; }
           txn.reconciled = Boolean(txn.owner);
         });
         renderTransactions(); saveState();
@@ -6823,9 +6838,10 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
             return true;
           });
           month.transactions.push(...newRows);
+          const historyMatched = applyImportMatching(month, newRows);
           const sideGigRowsAdded = syncSideGigsFromTransactions(month, newRows);
           const skippedSummaryRows = parsed.skippedBeforeHeader + parsed.rows.length - rows.length;
-          currentMonth().importMessage = "Imported " + newRows.length + " new transaction rows. Skipped " + skippedSummaryRows + " summary rows and " + skippedExactDuplicates + " rows already present from an earlier import." + (sideGigRowsAdded ? " Added " + sideGigRowsAdded + " PayPal side hustle line" + (sideGigRowsAdded === 1 ? "" : "s") + "." : "");
+          currentMonth().importMessage = "Imported " + newRows.length + " new transaction rows. Skipped " + skippedSummaryRows + " summary rows and " + skippedExactDuplicates + " rows already present from an earlier import." + (historyMatched ? " Auto-matched " + historyMatched + " line" + (historyMatched === 1 ? "" : "s") + " from your history." : "") + (sideGigRowsAdded ? " Added " + sideGigRowsAdded + " PayPal side hustle line" + (sideGigRowsAdded === 1 ? "" : "s") + "." : "");
           event.target.value = "";
           render();
         };
@@ -6987,15 +7003,15 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         const rules = [
           [/publix|walmart|aldi|costco|sam'?s|grocery|pastelitos|domino|steak-n-shake|starbucks/, "Groceries","Shared","Family",false],
           [/shell|circle k|wawa|7-eleven|gas\b|parking/, "Fuel","","",false],
-          [/pennymac/, "Mortgage","Patricia","House 1",true],
-          [/truist|achieva/, "Mortgage","Alec","House 2",true],
+          [/pennymac/, "Mortgage","Shared","House 1",true],
+          [/truist|achieva/, "Mortgage","Shared","House 2",true],
           [/hoa/, "HOA","","",false],
-          [/wrec|frontier|t-mobile|netflix|pasco utilities|water|electric|trash|apple\.com\/bill/, "Utilities","","",false],
-          [/sofi|synchrony|citi|bank of america|care credit|rooms to go/, "Debt","Patricia","Debt",true],
+          [/wrec|frontier|t-mobile|netflix|pasco utilities|pasco|water|electric|trash|apple\.com\/bill/, "Utilities","Shared","Family",false],
+          [/synchrony|citi|care credit|rooms to go|sofi/, "Credit Cards","Shared","Debt",true],
           [/adventhealth|health|dental|ortho|anemia|medical/, "Medical","Patricia","Family",false],
           [/google\s*\*?google one|google one|apple\.com\/bill|icloud|microsoft|chatgpt|openai|subscription|subscriptions|netflix|spotify|hulu|disney|prime video|youtube premium/, "Subscriptions","Shared","Family",false],
           [/uber|amazon|five below|gym/, "Entertainment","","",false],
-          [/journey|tithe|church/, "Entertainment","Alec","Giving",false]
+          [/journey|tithe|church/, "Contribution","Shared","Family",true]
         ];
         const found = rules.find(([pattern]) => pattern.test(d));
         if (!found) return { category: "Uncategorized", owner: "", asset: "", confident: false };
@@ -7003,6 +7019,105 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
       }
 
       function guessTransaction(description, amount) { return autoCategorizeFromText(description, amount); }
+
+      function kbNormText(value) {
+        return String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+      }
+
+      function payeeMatchesDescription(payee, description) {
+        const p = kbNormText(payee);
+        const d = kbNormText(description);
+        if (!p || !d || p.length < 3) return false;
+        return d === p || d.startsWith(p) || p.startsWith(d) || d.includes(p) || p.includes(d);
+      }
+
+      function buildLearnedTxnMap() {
+        const map = new Map();
+        const monthKeys = Object.keys(state.months || {}).sort();
+        monthKeys.forEach((monthKey, monthIndex) => {
+          const m = state.months[monthKey];
+          const linesById = new Map((m.budgetLines || []).map(line => [line.id, line]));
+          (m.transactions || []).forEach(txn => {
+            if (!txn || txn.ignored || !txn.reconciled) return;
+            const key = kbNormText(txn.description);
+            if (!key) return;
+            const line = txn.billId ? linesById.get(txn.billId) : null;
+            if (!line && !(txn.category && txn.owner && txn.category !== "Uncategorized")) return;
+            const entry = {
+              payee: line ? line.payee : "",
+              category: txn.category || (line ? line.category : ""),
+              owner: txn.owner || (line ? line.owner : ""),
+              asset: txn.asset || (line ? line.asset : ""),
+              score: monthIndex
+            };
+            const prev = map.get(key);
+            if (!prev) { map.set(key, { ...entry, count: 1 }); return; }
+            const better = (line && !prev.payee) || (entry.score > prev.score && Boolean(line) === Boolean(prev.payee));
+            if (better) map.set(key, { ...entry, count: prev.count + 1 });
+            else prev.count++;
+          });
+        });
+        return map;
+      }
+
+      function applyImportMatching(month, newTxns) {
+        if (!month || !Array.isArray(newTxns) || !newTxns.length) return 0;
+        const learned = buildLearnedTxnMap();
+        const usedLineCounts = {};
+        (month.transactions || []).forEach(txn => {
+          if (txn && txn.billId && !txn.ignored && Number(txn.amount || 0) < 0) usedLineCounts[txn.billId] = (usedLineCounts[txn.billId] || 0) + 1;
+        });
+        const linkTxnToLine = (txn, line) => {
+          txn.billId = line.id;
+          txn.category = line.category || txn.category;
+          txn.owner = line.owner || txn.owner;
+          txn.asset = line.asset || txn.asset;
+          txn.reconciled = true;
+          usedLineCounts[line.id] = (usedLineCounts[line.id] || 0) + 1;
+        };
+        const pickLine = candidates => {
+          if (!candidates.length) return null;
+          if (candidates.length === 1) return candidates[0];
+          const sorted = candidates.slice().sort((a, b) => firstBillDay(a.dueDay) - firstBillDay(b.dueDay));
+          return sorted.find(line => !usedLineCounts[line.id]) || null;
+        };
+        let matched = 0;
+        newTxns.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))).forEach(txn => {
+          if (!txn || txn.ignored || Number(txn.amount || 0) >= 0) return;
+          const hist = learned.get(kbNormText(txn.description));
+          if (hist && hist.payee) {
+            const candidates = (month.budgetLines || []).filter(line => kbNormText(line.payee) === kbNormText(hist.payee));
+            const pick = pickLine(candidates);
+            if (pick) { linkTxnToLine(txn, pick); if (hist.owner && !pick.owner) txn.owner = hist.owner; matched++; return; }
+          }
+          const matches = (month.budgetLines || []).filter(line => payeeMatchesDescription(line.payee, txn.description));
+          const uniquePayees = [...new Set(matches.map(line => kbNormText(line.payee)))];
+          if (uniquePayees.length === 1) {
+            const pick = pickLine(matches);
+            if (pick) { linkTxnToLine(txn, pick); matched++; return; }
+          }
+          if (hist && hist.category && hist.owner) {
+            txn.category = hist.category;
+            txn.owner = hist.owner;
+            if (hist.asset) txn.asset = hist.asset;
+            txn.reconciled = Boolean(txn.category && txn.owner && txn.category !== "Uncategorized");
+            if (txn.reconciled) matched++;
+          }
+        });
+        if (matched) applyBillPaymentStatuses(month);
+        return matched;
+      }
+
+      function payeeTransactions(month, line) {
+        if (!month || !line) return [];
+        const seen = new Set();
+        return (month.transactions || []).filter(txn => {
+          if (!txn || txn.ignored || seen.has(txn.id)) return false;
+          const hit = txn.billId === line.id || payeeMatchesDescription(line.payee, txn.description);
+          if (hit) seen.add(txn.id);
+          return hit;
+        }).slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+      }
 
       function openTransactionModal(txn) {
         const editing = Boolean(txn);

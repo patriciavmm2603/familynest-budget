@@ -10023,22 +10023,15 @@ function renderCloseoutSummaryCards(report) {
 
   <script>
     (function familyNestCsvSimplifiedSortV36() {
-      const sortState = { key: "date", dir: "desc" };
+      const sortState = { key: "date", dir: "desc", touched: false };
 
       const labelTermsToHide = [
-        "search transactions",
-        "quick filter",
-        "category",
-        "sort by",
         "bulk category",
         "bulk owner"
       ];
 
       const buttonTermsToHide = [
-        "search",
-        "clear filters",
         "apply to visible",
-        "mark selected personal",
         "select visible",
         "clear selection"
       ];
@@ -10183,17 +10176,10 @@ function renderCloseoutSummaryCards(report) {
         });
       }
 
-      function sortReviewTable(key) {
+      function applyCurrentSort() {
         const table = getReviewTable();
         const tbody = table?.querySelector("tbody");
         if (!table || !tbody) return;
-
-        if (sortState.key === key) {
-          sortState.dir = sortState.dir === "asc" ? "desc" : "asc";
-        } else {
-          sortState.key = key;
-          sortState.dir = key === "date" || key === "amount" ? "desc" : "asc";
-        }
 
         const rows = Array.from(tbody.querySelectorAll("tr"));
         rows.sort((a, b) => {
@@ -10212,6 +10198,17 @@ function renderCloseoutSummaryCards(report) {
 
         rows.forEach(row => tbody.appendChild(row));
         updateSortHeaderState(table);
+      }
+
+      function sortReviewTable(key) {
+        if (sortState.key === key) {
+          sortState.dir = sortState.dir === "asc" ? "desc" : "asc";
+        } else {
+          sortState.key = key;
+          sortState.dir = key === "date" || key === "amount" ? "desc" : "asc";
+        }
+        sortState.touched = true;
+        applyCurrentSort();
       }
 
       function updateSortHeaderState(table) {
@@ -10260,6 +10257,7 @@ function renderCloseoutSummaryCards(report) {
         try {
           simplifyCsvControls();
           addSortableHeaders();
+          if (sortState.touched && currentView() === "transactions") applyCurrentSort();
         } catch (err) {
           console.warn("Kingdom Builder v36 CSV simplifier skipped:", err);
         }
@@ -10273,6 +10271,7 @@ function renderCloseoutSummaryCards(report) {
       });
 
       document.addEventListener("change", event => {
+        if (event.target && event.target.name === "transactionSort") sortState.touched = false;
         if (event.target.closest(".mobile-screen-select, select, input")) {
           setTimeout(runV36, 150);
         }

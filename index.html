@@ -10024,6 +10024,8 @@ function renderCloseoutSummaryCards(report) {
   <script>
     (function familyNestCsvSimplifiedSortV36() {
       const sortState = { key: "date", dir: "desc", touched: false };
+      let pendingScrollAnchor = null;
+      let lastReviewTable = null;
 
       const labelTermsToHide = [
         "bulk category",
@@ -10208,6 +10210,7 @@ function renderCloseoutSummaryCards(report) {
           sortState.dir = key === "date" || key === "amount" ? "desc" : "asc";
         }
         sortState.touched = true;
+        pendingScrollAnchor = null;
         applyCurrentSort();
       }
 
@@ -10258,9 +10261,51 @@ function renderCloseoutSummaryCards(report) {
           simplifyCsvControls();
           addSortableHeaders();
           if (sortState.touched && currentView() === "transactions") applyCurrentSort();
+          watchReviewTable();
         } catch (err) {
           console.warn("Kingdom Builder v36 CSV simplifier skipped:", err);
         }
+      }
+
+      // When a header sort is active, remember where she was working before an
+      // edit/bulk action, then put her back in that same place after the save
+      // re-renders and re-sorts the list (instead of following the edited item
+      // down to its new group).
+      document.addEventListener("click", event => {
+        if (!sortState.touched || currentView() !== "transactions") return;
+        if (event.target.closest("[data-edit-txn], [data-ignore-txn], [data-restore-txn], #markSelectedPersonal, #applyBulkSelectedTxn, #ignoreSelectedTxn, #restoreSelectedTxn")) {
+          pendingScrollAnchor = { y: window.scrollY, at: Date.now() };
+        }
+      });
+
+      function watchReviewTable() {
+        const root = document.querySelector("#transactions");
+        if (!root || root.dataset.v36Watched === "true") return;
+        root.dataset.v36Watched = "true";
+        let scheduled = false;
+        const observer = new MutationObserver(() => {
+          if (scheduled) return;
+          scheduled = true;
+          requestAnimationFrame(() => {
+            scheduled = false;
+            try {
+              if (currentView() !== "transactions") return;
+              const table = getReviewTable();
+              if (!table || table === lastReviewTable) return;
+              lastReviewTable = table;
+              addSortableHeaders();
+              if (sortState.touched) applyCurrentSort();
+              if (pendingScrollAnchor && Date.now() - pendingScrollAnchor.at < 30000) {
+                const y = pendingScrollAnchor.y;
+                pendingScrollAnchor = null;
+                setTimeout(() => window.scrollTo({ top: y, behavior: "instant" }), 120);
+              }
+            } catch (err) {
+              console.warn("Kingdom Builder v36 CSV watcher skipped:", err);
+            }
+          });
+        });
+        observer.observe(root, { childList: true, subtree: true });
       }
 
       document.addEventListener("click", event => {
@@ -10272,6 +10317,7 @@ function renderCloseoutSummaryCards(report) {
 
       document.addEventListener("change", event => {
         if (event.target && event.target.name === "transactionSort") sortState.touched = false;
+        if (event.target && ["transactionFilter", "transactionCategoryFilter", "transactionSearch"].includes(event.target.name)) pendingScrollAnchor = null;
         if (event.target.closest(".mobile-screen-select, select, input")) {
           setTimeout(runV36, 150);
         }

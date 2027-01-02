@@ -5794,6 +5794,7 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         state.safeCard.checks ||= {};
         state.safeCard.amounts ||= {};
         state.safeCard.pending ||= [];
+        state.safeCard.foodGas ||= { food: 300, gas: 100, includeFood: true, includeGas: true };
         return state.safeCard;
       }
 
@@ -5882,8 +5883,10 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         const cash = Number(state.jointAccountBalance || 0);
         const cushion = Math.max(0, Number(state.accountSafetyBuffer || 0));
         const protectTotal = roundMoney(tables[0].checkedTotal + tables[1].checkedTotal);
-        const safe = roundMoney(cash - protectTotal - pendingTotal - cushion);
-        return { paydays, next, tables, pendingTotal, cash, cushion, protectTotal, safe };
+        const fg = card.foodGas || { food: 300, gas: 100, includeFood: true, includeGas: true };
+        const foodGasTotal = roundMoney((fg.includeFood ? Number(fg.food || 0) : 0) + (fg.includeGas ? Number(fg.gas || 0) : 0));
+        const safe = roundMoney(cash - protectTotal - pendingTotal - cushion - foodGasTotal);
+        return { paydays, next, tables, pendingTotal, cash, cushion, protectTotal, foodGas: fg, foodGasTotal, safe };
       }
 
       function kbSafeRowHtml(row) {
@@ -5944,6 +5947,19 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
             </div>
             ${tableHtml}
             <div class="kb-safe-table">
+              <div class="kb-safe-table-head"><span>Food and gas until payday</span><strong>${money.format(model.foodGasTotal)}</strong></div>
+              <div class="kb-safe-row ${model.foodGas.includeFood ? "" : "kb-safe-off"}">
+                <label class="kb-safe-check"><input type="checkbox" id="kbFoodInclude" ${model.foodGas.includeFood ? "checked" : ""}></label>
+                <div class="kb-safe-name"><span>Food</span><span class="small muted">groceries until payday</span></div>
+                <input class="kb-safe-amount" type="number" step="1" min="0" id="kbFoodAmount" value="${Number(model.foodGas.food || 0).toFixed(2)}" aria-label="Food amount">
+              </div>
+              <div class="kb-safe-row ${model.foodGas.includeGas ? "" : "kb-safe-off"}">
+                <label class="kb-safe-check"><input type="checkbox" id="kbGasInclude" ${model.foodGas.includeGas ? "checked" : ""}></label>
+                <div class="kb-safe-name"><span>Gas</span><span class="small muted">fuel until payday</span></div>
+                <input class="kb-safe-amount" type="number" step="1" min="0" id="kbGasAmount" value="${Number(model.foodGas.gas || 0).toFixed(2)}" aria-label="Gas amount">
+              </div>
+            </div>
+            <div class="kb-safe-table">
               <div class="kb-safe-table-head"><span>Pending purchases</span><strong>${money.format(model.pendingTotal)}</strong></div>
               ${pendingHtml}
               <div class="kb-safe-add">
@@ -5953,7 +5969,7 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
               </div>
             </div>
             <div class="small muted" style="margin-top:.6rem">
-              Math: ${money.format(model.cash)} cash − ${money.format(model.protectTotal)} checked bills − ${money.format(model.pendingTotal)} pending − ${money.format(model.cushion)} cushion = <strong>${money.format(model.safe)}</strong>.
+              Math: ${money.format(model.cash)} cash − ${money.format(model.protectTotal)} checked bills − ${money.format(model.foodGasTotal)} food and gas − ${money.format(model.pendingTotal)} pending − ${money.format(model.cushion)} cushion = <strong>${money.format(model.safe)}</strong>.
               Uncheck or edit any row. Your changes stay until you tap Calculate from pattern.
             </div>
           </div>`;
@@ -5971,6 +5987,7 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         document.querySelector("#kbSafeCalculate")?.addEventListener("click", () => {
           card.checks = {};
           card.amounts = {};
+          card.foodGas = { food: 300, gas: 100, includeFood: true, includeGas: true };
           kbRerenderDashboardKeepScroll();
         });
         document.querySelectorAll("[data-kb-safe-check]").forEach(input => {
@@ -5984,6 +6001,22 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
             card.amounts[event.target.dataset.kbSafeAmount] = Number(event.target.value || 0);
             kbRerenderDashboardKeepScroll();
           });
+        });
+        document.querySelector("#kbFoodInclude")?.addEventListener("change", event => {
+          card.foodGas.includeFood = event.target.checked;
+          kbRerenderDashboardKeepScroll();
+        });
+        document.querySelector("#kbGasInclude")?.addEventListener("change", event => {
+          card.foodGas.includeGas = event.target.checked;
+          kbRerenderDashboardKeepScroll();
+        });
+        document.querySelector("#kbFoodAmount")?.addEventListener("change", event => {
+          card.foodGas.food = Number(event.target.value || 0);
+          kbRerenderDashboardKeepScroll();
+        });
+        document.querySelector("#kbGasAmount")?.addEventListener("change", event => {
+          card.foodGas.gas = Number(event.target.value || 0);
+          kbRerenderDashboardKeepScroll();
         });
         document.querySelector("#kbSafeCash")?.addEventListener("change", event => {
           state.jointAccountBalance = event.target.value;

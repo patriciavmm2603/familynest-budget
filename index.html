@@ -7112,7 +7112,13 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
           if (!candidates.length) return null;
           if (candidates.length === 1) return candidates[0];
           const sorted = candidates.slice().sort((a, b) => firstBillDay(a.dueDay) - firstBillDay(b.dueDay));
-          return sorted.find(line => !usedLineCounts[line.id]) || null;
+          const unused = sorted.find(line => !usedLineCounts[line.id]);
+          if (unused) return unused;
+          // Weekly lines (3+ with the same payee, like tithe): extra payments
+          // overflow onto the last line instead of going unmatched. Two-line
+          // payees (the two water bills) stay unmatched so an unexpected third
+          // charge still shows up for review.
+          return sorted.length >= 3 ? sorted[sorted.length - 1] : null;
         };
         let matched = 0;
         newTxns.slice().sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))).forEach(txn => {

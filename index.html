@@ -5817,7 +5817,13 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         const closedPayees = projected ? kbClosedPayees() : new Set();
         const seen = {};
         const rows = [];
+        const quarterlyDue = {};
+        (state.quarterlyExpenses || []).forEach(q => {
+          quarterlyDue[String(q.name || "").toLowerCase()] = String(q.dueMonths || "").split(",").map(v => Number(v.trim()));
+        });
         activeBudgetLines(lines).forEach(line => {
+          const qMonths = quarterlyDue[String(line.payee || "").toLowerCase()];
+          if (qMonths && !qMonths.includes(month)) return;
           const amount = Number(line.amount || 0);
           if (!(amount > 0)) return;
           if (!projected && (line.status === "Paid" || line.status === "Closed")) return;
@@ -10234,7 +10240,11 @@ function renderCloseoutSummaryCards(report) {
         const label = new Date(next+"-02T00:00:00").toLocaleDateString("en-US", { month: "long", year: "numeric" });
         state.months[next] = {
           label,
-          budgetLines: (source.budgetLines||[]).map(line => ({ ...line, id: uid("bill"), expenseType: expenseTypeForLine(line), status: "Not Paid", manualPaid: false, paidAmount: 0, remainingAmount: Number(line.amount||0), notes: line.notes||"", paycheckId: line.paycheckId||defaultPaycheckId(line) })),
+          budgetLines: (source.budgetLines||[]).filter(line => {
+            const q = (state.quarterlyExpenses || []).find(row => String(row.name || "").toLowerCase() === String(line.payee || "").toLowerCase());
+            if (!q) return true;
+            return String(q.dueMonths || "").split(",").map(v => Number(v.trim())).includes(Number(next.slice(5, 7)));
+          }).map(line => ({ ...line, id: uid("bill"), expenseType: expenseTypeForLine(line), status: "Not Paid", manualPaid: false, paidAmount: 0, remainingAmount: Number(line.amount||0), notes: line.notes||"", paycheckId: line.paycheckId||defaultPaycheckId(line) })),
           transactions: [],
           allowances: (source.allowances||[]).map(row => ({ ...row, id: uid("allow") })),
           paychecks: (source.paychecks||defaultPaychecks()).map(row => ({ ...row, id: row.id.startsWith("pc-") ? row.id : uid("pc") })),
@@ -10247,6 +10257,7 @@ function renderCloseoutSummaryCards(report) {
           if ((q.mode || "Monthly reserve") !== "Full amount in due month") return;
           const dueMonths = String(q.dueMonths || "").split(",").map(v => Number(v.trim()));
           if (!dueMonths.includes(newMonthNumber)) return;
+          if (state.months[next].budgetLines.some(line => String(line.payee || "").toLowerCase() === String(q.name || "").toLowerCase())) return;
           state.months[next].budgetLines.push({
             id: uid("bill"), payee: q.name || "Quarterly expense",
             category: q.category || "Utilities", paymentType: q.category || "Utilities",

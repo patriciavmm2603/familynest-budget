@@ -6204,32 +6204,6 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         });
         const addManualProtectionBtn = document.querySelector("#addManualProtectionLineBtn");
         if (addManualProtectionBtn) addManualProtectionBtn.addEventListener("click", addManualProtectionLine);
-        const draftHusbandBtn = document.querySelector("#kbDraftHusbandText");
-        if (draftHusbandBtn) draftHusbandBtn.addEventListener("click", () => {
-          const text = husbandUpdateText(month, safePaycheckPlan);
-          openModal("Text for Alec", `
-            <p class="muted small" style="margin-top:0">Copy it, or share it straight to Messages.</p>
-            <textarea id="kbHusbandText" readonly rows="12" style="width:100%">${escapeHtml(text)}</textarea>
-            <div class="toolbar" style="margin-top:.8rem;justify-content:space-between">
-              <button type="button" class="secondary" id="kbHusbandTextClose">Close</button>
-              <span style="display:inline-flex;gap:.5rem">
-                <button type="button" class="secondary" id="kbHusbandTextCopy">Copy</button>
-                <button type="button" id="kbHusbandTextShare">Share</button>
-              </span>
-            </div>`);
-          document.querySelector("#kbHusbandTextClose")?.addEventListener("click", closeModal);
-          document.querySelector("#kbHusbandTextCopy")?.addEventListener("click", async () => {
-            try { await navigator.clipboard.writeText(text); kbToast("Copied. Paste it in Messages."); }
-            catch {
-              const ta = document.querySelector("#kbHusbandText");
-              if (ta) { ta.select(); document.execCommand("copy"); kbToast("Copied. Paste it in Messages."); }
-            }
-          });
-          document.querySelector("#kbHusbandTextShare")?.addEventListener("click", async () => {
-            if (navigator.share) { try { await navigator.share({ text }); } catch {} }
-            else kbToast("Sharing is not available here. Use Copy instead.");
-          });
-        });
       }
 
             function renderKeepInAccountCard(info) {

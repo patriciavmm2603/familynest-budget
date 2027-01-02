@@ -5835,6 +5835,21 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
             amount: roundMoney(remaining), projected
           });
         });
+        (state.quarterlyExpenses || []).forEach(q => {
+          if ((q.mode || "Monthly reserve") !== "Full amount in due month") return;
+          const dueMonths = String(q.dueMonths || "").split(",").map(v => Number(v.trim()));
+          if (!dueMonths.includes(month)) return;
+          const payee = q.name || "Quarterly expense";
+          if (rows.some(r => String(r.payee).toLowerCase() === String(payee).toLowerCase())) return;
+          const dueDay = /^\d+$/.test(String(q.dueDay || "")) ? Number(q.dueDay) : null;
+          if (firstWeekOnly && (!dueDay || dueDay > 10)) return;
+          rows.push({
+            rowKey: key + "|" + payee + "|" + (dueDay || ""),
+            payee, dueDay,
+            dueDate: dueDay ? kbDate(year, month, dueDay) : null,
+            amount: roundMoney(Number(q.amount || 0)), projected
+          });
+        });
         return rows.sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99) || String(a.payee).localeCompare(String(b.payee)));
       }
 
@@ -10227,6 +10242,22 @@ function renderCloseoutSummaryCards(report) {
           sideGigs: [], importMessage: "",
           closeout: { billsChecked: false, transactionsChecked: false, allowanceChecked: false, incomeChecked: false, notes: "" }
         };
+        const newMonthNumber = Number(next.slice(5, 7));
+        (state.quarterlyExpenses || []).forEach(q => {
+          if ((q.mode || "Monthly reserve") !== "Full amount in due month") return;
+          const dueMonths = String(q.dueMonths || "").split(",").map(v => Number(v.trim()));
+          if (!dueMonths.includes(newMonthNumber)) return;
+          state.months[next].budgetLines.push({
+            id: uid("bill"), payee: q.name || "Quarterly expense",
+            category: q.category || "Utilities", paymentType: q.category || "Utilities",
+            owner: q.owner || "Shared", asset: q.asset || "Family",
+            amount: Number(q.amount || 0), dueDay: q.dueDay || "",
+            expenseType: "Fixed", status: "Not Paid", manualPaid: false,
+            paidAmount: 0, remainingAmount: Number(q.amount || 0),
+            notes: q.notes || "Quarterly bill due this month.",
+            paycheckId: "pc-shared-flex", recurring: false
+          });
+        });
         state.activeMonth = next; state.activeView = "budget";
         closeModal(); render();
       }

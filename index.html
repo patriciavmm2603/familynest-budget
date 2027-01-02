@@ -3881,7 +3881,7 @@ function normalizeState(parsed) {
         // This keeps bills like Truist visible if the due date already passed but the bill
         // has not been matched/marked paid yet. It does not add a separate missing-date warning.
         const alertRows = activeBudgetLines(allBudgetLines(month)).map(line => {
-          if (["Paid", "Skipped"].includes(line.status)) return null;
+          if (["Paid", "Skipped", "Closed"].includes(line.status)) return null;
           const days = billDayNumbers(line.dueDay);
           const matchingDays = days.filter(d => d <= todayDay + 3);
           if (!matchingDays.length) return null;
@@ -5943,7 +5943,7 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
                 <div class="label">Safe to spend</div>
                 <div class="kb-safe-number ${model.safe < 0 ? "red" : "green"}">${money.format(model.safe)}</div>
                 <div class="hint">${model.safe < 0 ? "Short before payday. No extra spending unless something changes." : "Everything below is already subtracted."}</div>
-                <button type="button" id="kbDraftHusbandText" style="margin-top:.7rem;width:100%">Draft text for Alec</button>
+                <button type="button" class="secondary" id="kbDraftHusbandText" style="margin-top:.7rem">Draft text for Alec</button>
               </div>
               <div class="kb-safe-inputs">
                 <label class="small muted">Cash available now

@@ -6189,15 +6189,38 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
             ${metric("Shared", byOwner.Shared || 0, "Shared template lines.")}
           </div>`,
           rows.length ? `<div class="table-wrap"><table><thead><tr><th>Move</th><th>Owner</th><th>Day</th><th>Bill</th><th>Notes</th><th>Category</th><th>Type</th><th>Status</th><th class="money">Amount</th><th></th></tr></thead><tbody>${rows.map((row, index) =>
-            `<tr><td><button class="ghost" type="button" data-template-move="up" data-template-index="${index}">↑</button><button class="ghost" type="button" data-template-move="down" data-template-index="${index}">↓</button></td><td>${ownerPill(row.owner)}</td><td>${escapeHtml(row.dueDay || "")}</td><td><strong>${escapeHtml(row.payee)}</strong></td><td>${row.notes ? escapeHtml(row.notes) : `<span class="muted">No notes</span>`}</td><td>${escapeHtml(row.category)}</td><td><span class="pill blue">${escapeHtml(expenseTypeForLine(row))}</span></td><td>${budgetStatusPill(row)}</td><td class="money">${money.format(row.amount)}</td><td class="right"><button class="ghost" type="button" data-edit-template="${row.id}">Edit</button></td></tr>`
+            `<tr><td><button class="ghost" type="button" data-template-move="up" data-template-index="${index}">↑</button><button class="ghost" type="button" data-template-move="down" data-template-index="${index}">↓</button></td><td>${ownerPill(row.owner)}</td><td>${escapeHtml(row.dueDay || "")}</td><td><strong>${escapeHtml(row.payee)}</strong></td><td>${row.notes ? escapeHtml(row.notes) : `<span class="muted">No notes</span>`}</td><td>${escapeHtml(row.category)}</td><td><span class="pill blue">${escapeHtml(expenseTypeForLine(row))}</span></td><td>${budgetStatusPill(row)}</td><td class="money">${money.format(row.amount)}</td><td class="right"><button class="ghost" type="button" data-clone-template="${row.id}">Clone</button><button class="ghost" type="button" data-edit-template="${row.id}">Edit</button></td></tr>`
           ).join("")}</tbody></table></div>` : `<div class="empty">No template lines yet.</div>`,
           `</div>`
         ].join("");
         bindTemplateActions();
       }
 
+      function cloneBudgetLine(lines, lineId) {
+        const index = (lines || []).findIndex(item => item.id === lineId);
+        if (index < 0) return null;
+        const clone = JSON.parse(JSON.stringify(lines[index]));
+        clone.id = uid("bill");
+        clone.status = "Not Paid";
+        clone.paidAmount = 0;
+        clone.remainingAmount = Math.abs(Number(clone.amount || 0));
+        clone.manualPaid = false;
+        delete clone.sourceRow;
+        lines.splice(index + 1, 0, clone);
+        return clone;
+      }
+
       function bindTemplateActions() {
         document.querySelectorAll("[data-template-action='add']").forEach(btn => btn.addEventListener("click", () => openBudgetModal(null, state.baseTemplate.budgetLines, "template")));
+        document.querySelectorAll("[data-clone-template]").forEach(btn => btn.addEventListener("click", () => {
+          const y = window.scrollY;
+          const clone = cloneBudgetLine(state.baseTemplate.budgetLines, btn.dataset.cloneTemplate);
+          if (!clone) return;
+          state.baseTemplate.lastEdited = new Date().toISOString();
+          renderTemplate(); saveState();
+          window.scrollTo({ top: y, behavior: "instant" });
+          kbToast("Cloned " + clone.payee + ". It counts in the total. Edit it to change the details.");
+        }));
         document.querySelectorAll("[data-edit-template]").forEach(btn => btn.addEventListener("click", () => {
           const line = state.baseTemplate.budgetLines.find(item => item.id === btn.dataset.editTemplate);
           openBudgetModal(line, state.baseTemplate.budgetLines, "template");
@@ -6265,7 +6288,7 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
           rows.length ? rows.map(row => {
             const ptxns = payeeTransactions(month, row);
             const detailRow = `<tr class="kb-payee-detail" data-payee-detail="${row.id}" style="display:none"><td colspan="12">${ptxns.length ? `<table class="kb-payee-txns"><tbody>${ptxns.map(t => `<tr><td>${escapeHtml(t.date)}</td><td>${escapeHtml(t.description)}</td><td>${escapeHtml(t.owner || "")}</td><td class="money">${money.format(t.amount)}</td></tr>`).join("")}</tbody></table>` : `<span class="muted small">No transactions matched to this payee yet this month.</span>`}</td></tr>`;
-            return `<tr><td class="paid-check"><input type="checkbox" data-toggle-budget-paid="${row.id}" ${row.manualPaid || (row.status === "Paid" && Number(row.remainingAmount || 0) <= 0) ? "checked" : ""} aria-label="Mark ${escapeHtml(row.payee)} paid"></td><td>${escapeHtml(row.dueDay)}</td><td><strong>${escapeHtml(row.payee)}</strong> <button class="ghost kb-payee-toggle" type="button" data-payee-toggle="${row.id}" aria-expanded="false" title="See transactions for ${escapeHtml(row.payee)}">▸ ${ptxns.length}</button></td><td>${escapeHtml(row.category)}</td><td><select data-budget-expense-type="${row.id}" aria-label="Fixed or Flexible for ${escapeHtml(row.payee)}"><option value="Fixed" ${expenseTypeForLine(row) === "Fixed" ? "selected" : ""}>Fixed</option><option value="Flexible" ${expenseTypeForLine(row) === "Flexible" ? "selected" : ""}>Flexible</option></select></td><td>${budgetStatusPill(row)}</td><td>${row.notes ? escapeHtml(row.notes) : `<span class="muted">—</span>`}</td><td class="money">${money.format(row.amount)}</td><td class="money">${money.format(row.paidAmount || 0)}</td><td class="money">${monthlyPlanRemainingPill(row)}</td><td class="pct">${Math.round(Number(row.amount || 0) / incomeForPct * 100)}%</td><td class="right"><button class="ghost" type="button" data-edit-budget="${row.id}">Edit</button></td></tr>` + detailRow; }).join("") : `<tr><td colspan="12"><div class="empty">No lines are visible with the current filters.</div></td></tr>`,
+            return `<tr><td class="paid-check"><input type="checkbox" data-toggle-budget-paid="${row.id}" ${row.manualPaid || (row.status === "Paid" && Number(row.remainingAmount || 0) <= 0) ? "checked" : ""} aria-label="Mark ${escapeHtml(row.payee)} paid"></td><td>${escapeHtml(row.dueDay)}</td><td><strong>${escapeHtml(row.payee)}</strong> <button class="ghost kb-payee-toggle" type="button" data-payee-toggle="${row.id}" aria-expanded="false" title="See transactions for ${escapeHtml(row.payee)}">▸ ${ptxns.length}</button></td><td>${escapeHtml(row.category)}</td><td><select data-budget-expense-type="${row.id}" aria-label="Fixed or Flexible for ${escapeHtml(row.payee)}"><option value="Fixed" ${expenseTypeForLine(row) === "Fixed" ? "selected" : ""}>Fixed</option><option value="Flexible" ${expenseTypeForLine(row) === "Flexible" ? "selected" : ""}>Flexible</option></select></td><td>${budgetStatusPill(row)}</td><td>${row.notes ? escapeHtml(row.notes) : `<span class="muted">—</span>`}</td><td class="money">${money.format(row.amount)}</td><td class="money">${money.format(row.paidAmount || 0)}</td><td class="money">${monthlyPlanRemainingPill(row)}</td><td class="pct">${Math.round(Number(row.amount || 0) / incomeForPct * 100)}%</td><td class="right"><button class="ghost" type="button" data-clone-budget="${row.id}">Clone</button><button class="ghost" type="button" data-edit-budget="${row.id}">Edit</button></td></tr>` + detailRow; }).join("") : `<tr><td colspan="12"><div class="empty">No lines are visible with the current filters.</div></td></tr>`,
           `</tbody></table></div></div>`
         ].join("");
         bindBudgetActions();
@@ -6434,6 +6457,16 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         document.querySelectorAll("[data-edit-budget]").forEach(btn => btn.addEventListener("click", () => {
           const line = currentMonth().budgetLines.find(item => item.id === btn.dataset.editBudget);
           openBudgetModal(line);
+        }));
+        document.querySelectorAll("[data-clone-budget]").forEach(btn => btn.addEventListener("click", () => {
+          const y = window.scrollY;
+          const month = currentMonth();
+          const clone = cloneBudgetLine(month.budgetLines, btn.dataset.cloneBudget);
+          if (!clone) return;
+          applyBillPaymentStatuses(month);
+          render(); saveState();
+          window.scrollTo({ top: y, behavior: "instant" });
+          kbToast("Cloned " + clone.payee + ". It counts in the total. Edit it to change the details.");
         }));
         document.querySelector("#addQuarterlyExpense")?.addEventListener("click", () => openQuarterlyExpenseModal());
         document.querySelectorAll("[data-edit-quarterly]").forEach(btn => btn.addEventListener("click", () => openQuarterlyExpenseModal(state.quarterlyExpenses.find(row => row.id === btn.dataset.editQuarterly))));
@@ -9772,7 +9805,15 @@ function renderCloseoutSummaryCards(report) {
       function billDayNumbers(value) { return (String(value||"").match(/\d+/g)||[]).map(Number).filter(d => d > 0 && d <= 31); }
 
       function billOptions() {
-        const bills = currentMonth().budgetLines.slice().sort((a, b) => String(a.payee).localeCompare(String(b.payee))).map(line => ({ label: line.payee + " · " + money.format(line.amount), value: line.id }));
+        const rank = line => {
+          const remaining = Number(line.remainingAmount ?? (Number(line.amount || 0) - Number(line.paidAmount || 0)));
+          if (line.manualPaid || line.status === "Paid" || remaining <= 0.005) return 2;
+          if (Number(line.paidAmount || 0) > 0 || line.status === "Partial") return 1;
+          return 0;
+        };
+        const bills = currentMonth().budgetLines.slice()
+          .sort((a, b) => rank(a) - rank(b) || String(a.payee).localeCompare(String(b.payee)))
+          .map(line => ({ label: line.payee + " · " + money.format(line.amount) + (rank(line) === 2 ? " · paid" : rank(line) === 1 ? " · partial" : ""), value: line.id }));
         return [{ label: "Choose a bill...", value: "" }, ...bills];
       }
 

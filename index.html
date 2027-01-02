@@ -5916,10 +5916,10 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         const nextLine = next
           ? `Next money in: <strong>${next.owner}, ${shortMonthDay(next.landing)} night, ${money.format(next.amount)}</strong>${following ? ` · then ${following.owner}, ${shortMonthDay(following.landing)} night` : ""}`
           : "Next money in: unknown";
-        const tableHtml = model.tables.map(table => {
+        const tableHtml = model.tables.map((table, tableIndex) => {
           const checkedCount = table.rows.filter(r => r.checked).length;
           return `
-          <details class="kb-safe-table">
+          <details class="kb-safe-table" ${tableIndex === 0 ? "open" : ""}>
             <summary><span>${table.title} · ${monthName(table.year, table.month)}${table.projected ? " (projected)" : ""} <span class="small muted">${checkedCount} checked</span></span><strong>${money.format(table.checkedTotal)}</strong></summary>
             ${table.rows.length ? table.rows.map(kbSafeRowHtml).join("") : `<div class="small muted" style="padding:.4rem 0">Nothing pending here.</div>`}
           </details>`;

@@ -187,6 +187,30 @@
       @media (max-width: 760px) {
         .cards.kb-trio { grid-template-columns: 1fr; }
       }
+
+      /* Safe to Spend card (2027-01-02) */
+      .kb-safe-card { border-radius: 16px; padding: 1.1rem; margin-bottom: 1rem; }
+      .kb-safe-top { display: grid; grid-template-columns: minmax(0,1fr) 11rem; gap: 1rem; align-items: start; margin-bottom: .8rem; }
+      .kb-safe-number { font-family: Fraunces, Georgia, serif; font-size: clamp(2.2rem, 8vw, 3rem); font-weight: 700; line-height: 1.05; margin-top: .25rem; }
+      .kb-safe-number.green { color: var(--green); }
+      .kb-safe-number.red { color: var(--red); }
+      .kb-safe-inputs { display: grid; gap: .6rem; }
+      .kb-safe-inputs input { width: 100%; margin-top: .25rem; }
+      .kb-safe-table { border-top: 1px solid var(--line); padding: .7rem 0 .4rem; }
+      .kb-safe-table-head { display: flex; justify-content: space-between; gap: 1rem; font-weight: 800; margin-bottom: .4rem; }
+      .kb-safe-row { display: grid; grid-template-columns: 1.6rem minmax(0,1fr) 7.5rem auto; gap: .6rem; align-items: center; padding: .32rem 0; }
+      .kb-safe-row.kb-safe-off { opacity: .45; }
+      .kb-safe-check input { width: 1.25rem; height: 1.25rem; }
+      .kb-safe-name { display: flex; flex-direction: column; min-width: 0; }
+      .kb-safe-name span:first-child { overflow-wrap: anywhere; }
+      .kb-safe-amount { width: 100%; text-align: right; }
+      .kb-safe-pending-amount { text-align: right; font-weight: 700; }
+      .kb-safe-remove { padding: .15rem .55rem; }
+      .kb-safe-add { display: grid; grid-template-columns: minmax(0,1fr) 7.5rem auto; gap: .6rem; margin-top: .5rem; }
+      @media (max-width: 560px) {
+        .kb-safe-top { grid-template-columns: 1fr; }
+        .kb-safe-row { grid-template-columns: 1.6rem minmax(0,1fr) 6.5rem auto; }
+      }
       .metric .hint { margin-top: .45rem; color: var(--muted); font-size: .8rem; line-height: 1.35; }
       #pageSubtitle:empty { display: none; }
 
@@ -3074,6 +3098,7 @@
           dashboardOwnerFilter: "Everyone", safetyOwnerFilter: "Everyone",
           safetyAssumePaidBillIds: [], accountSafetyBuffer: 300,
           jointAccountBalance: "", jointNextDepositDay: "", selectedTransactionIds: [],
+          safeCard: { checks: {}, amounts: {}, pending: [] },
           prorateFlexibleInKeep: true,
           quarterlyExpenses: [], quarterlyIncome: [], primaryQuarterlyMoney: "",
           budgetSearch: "", debtSearch: "",
@@ -3494,6 +3519,10 @@ function normalizeState(parsed) {
         parsed.accountSafetyBuffer ??= 300;
         parsed.jointAccountBalance ??= "";
         parsed.jointNextDepositDay ??= "";
+        parsed.safeCard ||= { checks: {}, amounts: {}, pending: [] };
+        parsed.safeCard.checks ||= {};
+        parsed.safeCard.amounts ||= {};
+        parsed.safeCard.pending ||= [];
         parsed.prorateFlexibleInKeep ??= true;
         parsed.quarterlyExpenses ||= [];
         parsed.quarterlyExpenses.forEach(row => {
@@ -5696,6 +5725,289 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
       }
 
 
+      // ===== Safe to Spend card: real payday pattern (built 2027-01-02) =====
+      // Patricia: payslips nominal 10th and 25th, shifted earlier for weekends
+      // and holidays. SoFi lands the money 2 days before the payslip date, at
+      // night, so it covers bills due the next day onward.
+      // Alec: lands every other Wednesday (anchored Wed Dec 30, 2026).
+      const KB_PAY_PATTERN = {
+        patricia: { amount: 3055.70, nominalDays: [10, 25], earlyDays: 2 },
+        alec: { amount: 1773.96, anchor: "2026-12-30", periodDays: 14 }
+      };
+
+      function kbDate(year, month, day) { return new Date(year, month - 1, day); }
+      function kbAddDays(date, days) { const d = new Date(date); d.setDate(d.getDate() + days); return d; }
+      function kbStartOfDay(date) { const d = new Date(date); d.setHours(0, 0, 0, 0); return d; }
+      function kbMonthKey(year, month) { return year + "-" + String(month).padStart(2, "0"); }
+
+      function kbIsHoliday(date) {
+        const y = date.getFullYear(), m = date.getMonth() + 1, d = date.getDate();
+        const fixed = [[1,1],[6,19],[7,4],[11,11],[12,24],[12,25]];
+        if (fixed.some(([hm, hd]) => hm === m && hd === d)) return true;
+        const dow = date.getDay();
+        const nthDow = Math.ceil(d / 7);
+        if (m === 1 && dow === 1 && nthDow === 3) return true;   // MLK
+        if (m === 2 && dow === 1 && nthDow === 3) return true;   // Presidents
+        if (m === 5 && dow === 1 && d > 24) return true;         // Memorial (last Mon)
+        if (m === 9 && dow === 1 && nthDow === 1) return true;   // Labor
+        if (m === 11 && dow === 4 && nthDow === 4) return true;  // Thanksgiving
+        if (m === 11 && dow === 5 && d > 22 && d < 30) return true; // day after Thanksgiving
+        return false;
+      }
+
+      function kbPatriciaPayslip(year, month, nominalDay) {
+        let date = kbDate(year, month, nominalDay);
+        while (date.getDay() === 0 || date.getDay() === 6 || kbIsHoliday(date)) {
+          date = kbAddDays(date, -1);
+        }
+        return date;
+      }
+
+      function kbPatriciaLanding(payslipDate) {
+        let date = kbAddDays(payslipDate, -KB_PAY_PATTERN.patricia.earlyDays);
+        while (date.getDay() === 0 || date.getDay() === 6) date = kbAddDays(date, -1);
+        return date;
+      }
+
+      function kbUpcomingPaydays(today = new Date()) {
+        const start = kbStartOfDay(today);
+        const events = [];
+        for (let offset = -1; offset <= 3; offset++) {
+          const base = new Date(start.getFullYear(), start.getMonth() + offset, 1);
+          KB_PAY_PATTERN.patricia.nominalDays.forEach(day => {
+            const payslip = kbPatriciaPayslip(base.getFullYear(), base.getMonth() + 1, day);
+            const landing = kbPatriciaLanding(payslip);
+            if (landing >= start) events.push({ owner: "Patricia", amount: KB_PAY_PATTERN.patricia.amount, landing, payslip });
+          });
+        }
+        const [ay, am, ad] = KB_PAY_PATTERN.alec.anchor.split("-").map(Number);
+        let alecDate = kbDate(ay, am, ad);
+        while (alecDate < start) alecDate = kbAddDays(alecDate, KB_PAY_PATTERN.alec.periodDays);
+        for (let i = 0; i < 4; i++) {
+          events.push({ owner: "Alec", amount: KB_PAY_PATTERN.alec.amount, landing: kbAddDays(alecDate, i * KB_PAY_PATTERN.alec.periodDays), payslip: null });
+        }
+        return events.sort((a, b) => a.landing - b.landing);
+      }
+
+      function kbSafeCardState() {
+        state.safeCard ||= {};
+        state.safeCard.checks ||= {};
+        state.safeCard.amounts ||= {};
+        state.safeCard.pending ||= [];
+        return state.safeCard;
+      }
+
+      function kbClosedPayees() {
+        const keys = Object.keys(state.months || {}).sort();
+        const closed = new Set();
+        // Most recent month wins: a payee Closed there stays out of projections.
+        for (let i = keys.length - 1; i >= 0; i--) {
+          const lines = state.months[keys[i]]?.budgetLines || [];
+          lines.forEach(line => { if (line.status === "Closed") closed.add(String(line.payee || "").toLowerCase()); });
+          if (closed.size) break;
+        }
+        return closed;
+      }
+
+      function kbSafeRows(year, month, firstWeekOnly) {
+        const key = kbMonthKey(year, month);
+        const realMonth = state.months?.[key];
+        const projected = !realMonth;
+        let lines = projected ? (state.baseTemplate?.budgetLines || []) : (realMonth.budgetLines || []);
+        const closedPayees = projected ? kbClosedPayees() : new Set();
+        const seen = {};
+        const rows = [];
+        activeBudgetLines(lines).forEach(line => {
+          const amount = Number(line.amount || 0);
+          if (!(amount > 0)) return;
+          if (!projected && (line.status === "Paid" || line.status === "Closed")) return;
+          if (projected && closedPayees.has(String(line.payee || "").toLowerCase())) return;
+          const dueDay = /^\d+$/.test(String(line.dueDay || "")) ? Number(line.dueDay) : null;
+          if (firstWeekOnly && (!dueDay || dueDay > 10)) return;
+          let remaining = amount;
+          if (!projected && line.status === "Partial" && Number(line.remainingAmount) > 0) remaining = Number(line.remainingAmount);
+          let rowKey = key + "|" + String(line.payee || "") + "|" + (dueDay || "");
+          seen[rowKey] = (seen[rowKey] || 0) + 1;
+          if (seen[rowKey] > 1) rowKey += "#" + seen[rowKey];
+          rows.push({
+            rowKey, payee: line.payee || "Bill", dueDay,
+            dueDate: dueDay ? kbDate(year, month, dueDay) : null,
+            amount: roundMoney(remaining), projected
+          });
+        });
+        return rows.sort((a, b) => (a.dueDay || 99) - (b.dueDay || 99) || String(a.payee).localeCompare(String(b.payee)));
+      }
+
+      function kbSafeCardModel(today = new Date()) {
+        const card = kbSafeCardState();
+        const paydays = kbUpcomingPaydays(today);
+        const next = paydays[0];
+        const y = today.getFullYear(), m = today.getMonth() + 1;
+        const nextMonthDate = new Date(y, m, 1);
+        const tables = [
+          { title: "Pending this month", year: y, month: m, rows: kbSafeRows(y, m, false) },
+          { title: "Next month until payday", year: nextMonthDate.getFullYear(), month: nextMonthDate.getMonth() + 1, rows: kbSafeRows(nextMonthDate.getFullYear(), nextMonthDate.getMonth() + 1, true) }
+        ];
+        tables.forEach(table => {
+          table.projected = table.rows.some(row => row.projected);
+          table.rows.forEach(row => {
+            row.patternChecked = Boolean(row.dueDate && next && row.dueDate <= next.landing);
+            row.checked = row.rowKey in card.checks ? Boolean(card.checks[row.rowKey]) : row.patternChecked;
+            row.displayAmount = row.rowKey in card.amounts ? Number(card.amounts[row.rowKey]) : row.amount;
+          });
+          table.checkedTotal = roundMoney(table.rows.filter(r => r.checked).reduce((sum, r) => sum + r.displayAmount, 0));
+        });
+        const pendingTotal = roundMoney(card.pending.reduce((sum, p) => sum + Number(p.amount || 0), 0));
+        const cash = Number(state.jointAccountBalance || 0);
+        const cushion = Math.max(0, Number(state.accountSafetyBuffer || 0));
+        const protectTotal = roundMoney(tables[0].checkedTotal + tables[1].checkedTotal);
+        const safe = roundMoney(cash - protectTotal - pendingTotal - cushion);
+        return { paydays, next, tables, pendingTotal, cash, cushion, protectTotal, safe };
+      }
+
+      function kbSafeRowHtml(row) {
+        const due = row.dueDate ? shortMonthDay(row.dueDate) : "no due date";
+        return `
+          <div class="kb-safe-row ${row.checked ? "" : "kb-safe-off"}">
+            <label class="kb-safe-check"><input type="checkbox" data-kb-safe-check="${escapeHtml(row.rowKey)}" ${row.checked ? "checked" : ""}></label>
+            <div class="kb-safe-name"><span>${escapeHtml(row.payee)}</span><span class="small muted">due ${due}</span></div>
+            <input class="kb-safe-amount" type="number" step="0.01" min="0" data-kb-safe-amount="${escapeHtml(row.rowKey)}" value="${row.displayAmount.toFixed(2)}" aria-label="Amount for ${escapeHtml(row.payee)}">
+          </div>`;
+      }
+
+      function renderSafeCard() {
+        const model = kbSafeCardModel();
+        const card = kbSafeCardState();
+        const next = model.next;
+        const following = model.paydays[1];
+        const monthName = (year, month) => new Date(year, month - 1, 1).toLocaleString("en-US", { month: "long" });
+        const nextLine = next
+          ? `Next money in: <strong>${next.owner}, ${shortMonthDay(next.landing)} night, ${money.format(next.amount)}</strong>${following ? ` · then ${following.owner}, ${shortMonthDay(following.landing)} night, ${money.format(following.amount)}` : ""}`
+          : "Next money in: unknown";
+        const tableHtml = model.tables.map(table => `
+          <div class="kb-safe-table">
+            <div class="kb-safe-table-head">
+              <span>${table.title} · ${monthName(table.year, table.month)}${table.projected ? " (projected from template)" : ""}</span>
+              <strong>${money.format(table.checkedTotal)}</strong>
+            </div>
+            ${table.rows.length ? table.rows.map(kbSafeRowHtml).join("") : `<div class="small muted" style="padding:.4rem 0">Nothing pending here.</div>`}
+          </div>`).join("");
+        const pendingHtml = card.pending.length ? card.pending.map(p => `
+          <div class="kb-safe-row">
+            <span class="kb-safe-check"></span>
+            <div class="kb-safe-name"><span>${escapeHtml(p.label || "Pending purchase")}</span><span class="small muted">not posted yet</span></div>
+            <span class="kb-safe-pending-amount">${money.format(Number(p.amount || 0))}</span>
+            <button type="button" class="secondary kb-safe-remove" data-kb-pending-remove="${escapeHtml(p.id)}" aria-label="Remove pending">×</button>
+          </div>`).join("") : `<div class="small muted" style="padding:.4rem 0">No pending purchases tracked. Add Walmart or Amazon orders here so they count before they post.</div>`;
+        return `
+          <div class="card kb-safe-card">
+            <div class="section-title" style="margin:0 0 .35rem">
+              <h3>Safe to Spend Until Payday</h3>
+              <button type="button" class="secondary" id="kbSafeCalculate">Calculate from pattern</button>
+            </div>
+            <div class="small" style="margin-bottom:.6rem">${nextLine}</div>
+            <div class="kb-safe-top">
+              <div>
+                <div class="label">Safe to spend</div>
+                <div class="kb-safe-number ${model.safe < 0 ? "red" : "green"}">${money.format(model.safe)}</div>
+                <div class="hint">${model.safe < 0 ? "Short before payday. Do not spend extra unless something changes." : "Checked bills, pending, and cushion already subtracted."}</div>
+              </div>
+              <div class="kb-safe-inputs">
+                <label class="small muted">Cash available now
+                  <input id="kbSafeCash" type="number" step="0.01" value="${escapeHtml(state.jointAccountBalance ?? "")}" placeholder="0.00">
+                </label>
+                <label class="small muted">Cushion
+                  <input id="kbSafeCushion" type="number" step="1" min="0" value="${escapeHtml(state.accountSafetyBuffer ?? 300)}">
+                </label>
+              </div>
+            </div>
+            ${tableHtml}
+            <div class="kb-safe-table">
+              <div class="kb-safe-table-head"><span>Pending purchases</span><strong>${money.format(model.pendingTotal)}</strong></div>
+              ${pendingHtml}
+              <div class="kb-safe-add">
+                <input id="kbPendingLabel" type="text" placeholder="Store, like Walmart">
+                <input id="kbPendingAmount" type="number" step="0.01" min="0" placeholder="0.00">
+                <button type="button" class="secondary" id="kbPendingAdd">Add pending</button>
+              </div>
+            </div>
+            <div class="small muted" style="margin-top:.6rem">
+              Math: ${money.format(model.cash)} cash − ${money.format(model.protectTotal)} checked bills − ${money.format(model.pendingTotal)} pending − ${money.format(model.cushion)} cushion = <strong>${money.format(model.safe)}</strong>.
+              Uncheck or edit any row. Your changes stay until you tap Calculate from pattern.
+            </div>
+          </div>`;
+      }
+
+      function kbRerenderDashboardKeepScroll() {
+        const y = window.scrollY;
+        renderDashboard();
+        saveState();
+        window.scrollTo(0, y);
+      }
+
+      function kbWireSafeCard() {
+        const card = kbSafeCardState();
+        document.querySelector("#kbSafeCalculate")?.addEventListener("click", () => {
+          card.checks = {};
+          card.amounts = {};
+          kbRerenderDashboardKeepScroll();
+        });
+        document.querySelectorAll("[data-kb-safe-check]").forEach(input => {
+          input.addEventListener("change", event => {
+            card.checks[event.target.dataset.kbSafeCheck] = event.target.checked;
+            kbRerenderDashboardKeepScroll();
+          });
+        });
+        document.querySelectorAll("[data-kb-safe-amount]").forEach(input => {
+          input.addEventListener("change", event => {
+            card.amounts[event.target.dataset.kbSafeAmount] = Number(event.target.value || 0);
+            kbRerenderDashboardKeepScroll();
+          });
+        });
+        document.querySelector("#kbSafeCash")?.addEventListener("change", event => {
+          state.jointAccountBalance = event.target.value;
+          kbRerenderDashboardKeepScroll();
+        });
+        document.querySelector("#kbSafeCushion")?.addEventListener("change", event => {
+          state.accountSafetyBuffer = Number(event.target.value || 0);
+          kbRerenderDashboardKeepScroll();
+        });
+        document.querySelector("#kbPendingAdd")?.addEventListener("click", () => {
+          const label = document.querySelector("#kbPendingLabel")?.value.trim() || "Pending purchase";
+          const amount = Number(document.querySelector("#kbPendingAmount")?.value || 0);
+          if (!(amount > 0)) return;
+          card.pending.push({ id: uid("pend"), label, amount: roundMoney(amount), addedAt: new Date().toISOString() });
+          kbRerenderDashboardKeepScroll();
+        });
+        document.querySelectorAll("[data-kb-pending-remove]").forEach(btn => {
+          btn.addEventListener("click", event => {
+            card.pending = card.pending.filter(p => p.id !== event.target.dataset.kbPendingRemove);
+            kbRerenderDashboardKeepScroll();
+          });
+        });
+      }
+
+      // When a pending purchase finally posts and arrives by CSV, clear it so
+      // it is never counted twice.
+      function kbClearPostedPending(newTxns) {
+        const card = kbSafeCardState();
+        if (!card.pending.length) return 0;
+        let cleared = 0;
+        (newTxns || []).forEach(txn => {
+          const amount = Number(txn.amount || 0);
+          if (!(amount < 0)) return;
+          const desc = String(txn.description || "").toLowerCase();
+          const idx = card.pending.findIndex(p => {
+            if (Math.abs(Math.abs(amount) - Number(p.amount || 0)) > 0.01) return false;
+            const label = String(p.label || "").toLowerCase().trim();
+            if (!label || label === "pending purchase") return true;
+            return label.split(/\s+/).some(word => word.length > 2 && desc.includes(word));
+          });
+          if (idx >= 0) { card.pending.splice(idx, 1); cleared++; }
+        });
+        return cleared;
+      }
+
             function renderDashboard() {
         const month = currentMonth();
         applyBillPaymentStatuses(month);
@@ -5706,6 +6018,8 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         const safePaycheckPlan = safeNextPaycheckPlan(month);
 
         document.querySelector("#dashboard").innerHTML = `
+          ${renderSafeCard()}
+
           <div class="section-title" style="margin:.25rem 0 .15rem">
             <h3>This Month Bills</h3>
             <span>Planned, paid, and still due</span>
@@ -5725,6 +6039,7 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
           ${count ? `<div class="banner"><div><strong>${count} imported lines still need a home</strong><span>Review category, owner, and income type before trusting the dashboard totals.</span></div><button type="button" class="secondary" data-jump="transactions">Go to Review</button></div>` : ""}
         `;
 
+        kbWireSafeCard();
         ["catChart", "ownerChart", "incVsPlanChart", "incomeBarChart"].forEach(destroyChart);
         document.querySelectorAll("[data-jump]").forEach(btn => btn.addEventListener("click", () => { state.activeView = btn.dataset.jump; render(); saveState(); }));
         const todayBalanceInput = document.querySelector("#todayCheckingBalanceInput");
@@ -6872,9 +7187,10 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
           });
           month.transactions.push(...newRows);
           const historyMatched = applyImportMatching(month, newRows);
+          const pendingCleared = kbClearPostedPending(newRows);
           const sideGigRowsAdded = syncSideGigsFromTransactions(month, newRows);
           const skippedSummaryRows = parsed.skippedBeforeHeader + parsed.rows.length - rows.length;
-          currentMonth().importMessage = "Imported " + newRows.length + " new transaction rows. Skipped " + skippedSummaryRows + " summary rows and " + skippedExactDuplicates + " rows already present from an earlier import." + (historyMatched ? " Auto-matched " + historyMatched + " line" + (historyMatched === 1 ? "" : "s") + " from your history." : "") + (sideGigRowsAdded ? " Added " + sideGigRowsAdded + " PayPal side hustle line" + (sideGigRowsAdded === 1 ? "" : "s") + "." : "");
+          currentMonth().importMessage = "Imported " + newRows.length + " new transaction rows. Skipped " + skippedSummaryRows + " summary rows and " + skippedExactDuplicates + " rows already present from an earlier import." + (historyMatched ? " Auto-matched " + historyMatched + " line" + (historyMatched === 1 ? "" : "s") + " from your history." : "") + (sideGigRowsAdded ? " Added " + sideGigRowsAdded + " PayPal side hustle line" + (sideGigRowsAdded === 1 ? "" : "s") + "." : "") + (pendingCleared ? " Cleared " + pendingCleared + " pending purchase" + (pendingCleared === 1 ? "" : "s") + " that posted." : "");
           event.target.value = "";
           render();
         };

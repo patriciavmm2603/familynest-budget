@@ -5927,10 +5927,7 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
           <div class="card kb-safe-card">
             <div class="section-title" style="margin:0 0 .35rem">
               <h3>Safe to Spend Until Payday</h3>
-              <span style="display:inline-flex;gap:.5rem;flex-wrap:wrap">
-                <button type="button" class="secondary" id="kbDraftHusbandText">Draft text for Alec</button>
-                <button type="button" class="secondary" id="kbSafeCalculate">Calculate from pattern</button>
-              </span>
+              <button type="button" class="secondary" id="kbSafeCalculate">Calculate from pattern</button>
             </div>
             <div class="small" style="margin-bottom:.6rem">${nextLine}</div>
             <div class="kb-safe-top">
@@ -5970,6 +5967,9 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
                 <input id="kbPendingAmount" type="number" step="0.01" min="0" placeholder="0.00">
                 <button type="button" class="secondary" id="kbPendingAdd">Add pending</button>
               </div>
+            </div>
+            <div style="margin-top:.8rem">
+              <button type="button" id="kbDraftHusbandText" style="width:100%">Draft text for Alec</button>
             </div>
             <div class="small muted" style="margin-top:.6rem">
               Math: ${money.format(model.cash)} cash − ${money.format(model.protectTotal)} checked bills − ${money.format(model.foodGasTotal)} food and gas − ${money.format(model.pendingTotal)} pending − ${money.format(model.cushion)} cushion = <strong>${money.format(model.safe)}</strong>.

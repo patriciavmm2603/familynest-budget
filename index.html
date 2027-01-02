@@ -6087,9 +6087,6 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
             ${metric("Still due", monthPlan.left, monthPlan.overpaid > 0 ? `Line-by-line remaining. Overpaid bills add ${money.format(monthPlan.overpaid)} but do not reduce other bills.` : "Line-by-line remaining for this month.", monthPlan.left > 0 ? "yellow" : "green")}
           </div>
 
-          ${renderSafeNextPaycheckPlan(safePaycheckPlan)}
-
-          ${renderProtectionLists(month, safePaycheckPlan)}
 
           ${count ? `<div class="banner"><div><strong>${count} imported lines still need a home</strong><span>Review category, owner, and income type before trusting the dashboard totals.</span></div><button type="button" class="secondary" data-jump="transactions">Go to Review</button></div>` : ""}
         `;

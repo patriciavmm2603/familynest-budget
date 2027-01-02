@@ -6035,19 +6035,30 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         document.querySelector("#kbDraftHusbandText")?.addEventListener("click", () => {
           const model = kbSafeCardModel();
           const checked = model.tables.flatMap(t => t.rows.filter(r => r.checked));
+          const totalBills = model.protectTotal + model.foodGasTotal + model.pendingTotal;
+          const totalNeeded = totalBills + model.cushion;
           const lines = [
-            "Hi love, money update.",
+            "Hi love ❤️ Money update.",
+            "",
+            model.safe >= 0 ? "**Safe to spend: " + money.format(model.safe) + " until payday.**" : "**We're " + money.format(Math.abs(model.safe)) + " short until payday.**",
+            "",
             "Cash available: " + money.format(model.cash),
-            model.next ? "Next money in: " + model.next.owner + ", " + shortMonthDay(model.next.landing) + " night, " + money.format(model.next.amount) : "",
-            "Bills to protect until then: " + money.format(model.protectTotal),
-            ...checked.map(r => "- " + r.payee + " " + money.format(r.displayAmount) + (r.dueDate ? " due " + shortMonthDay(r.dueDate) : "")),
-            model.foodGas.includeFood ? "- Food " + money.format(Number(model.foodGas.food || 0)) : "",
-            model.foodGas.includeGas ? "- Gas " + money.format(Number(model.foodGas.gas || 0)) : "",
-            model.pendingTotal > 0 ? "- Pending purchases not posted " + money.format(model.pendingTotal) : "",
-            "- Cushion we do not touch " + money.format(model.cushion),
-            "Math: " + money.format(model.cash) + " cash - " + money.format(model.protectTotal) + " bills = " + money.format(model.cash - model.protectTotal) + ", then - " + money.format(model.foodGasTotal) + " food and gas - " + money.format(model.pendingTotal) + " pending - " + money.format(model.cushion) + " cushion = " + money.format(model.safe),
-            model.safe >= 0 ? "Safe to spend until payday: " + money.format(model.safe) : "We are short " + money.format(Math.abs(model.safe)) + " before payday, so no extra spending unless something changes."
-          ].filter(Boolean);
+            model.next ? "Next paycheck: " + model.next.owner + ", " + shortMonthDay(model.next.landing) + " at night (" + money.format(model.next.amount) + ")" : null,
+            "",
+            "**Pending bills:**",
+            ...checked.map(r => "- " + (r.dueDate ? shortMonthDay(r.dueDate) + " | " : "") + r.payee + ": " + money.format(r.displayAmount)),
+            model.foodGas.includeFood ? "- Food: " + money.format(Number(model.foodGas.food || 0)) : null,
+            model.foodGas.includeGas ? "- Gas: " + money.format(Number(model.foodGas.gas || 0)) : null,
+            model.pendingTotal > 0 ? "- Pending purchases: " + money.format(model.pendingTotal) : null,
+            "",
+            "**Total bills: " + money.format(totalBills) + "**",
+            "",
+            "Protected cushion: " + money.format(model.cushion),
+            "**Total needed: " + money.format(totalNeeded) + "**",
+            "",
+            model.safe >= 0 ? "We have " + money.format(model.safe) + " safe to spend until payday, love. ❤️" : "We are " + money.format(Math.abs(model.safe)) + " short.",
+            model.safe >= 0 ? null : "No extra spending until payday, love. ❤️"
+          ].filter(line => line !== null);
           const text = lines.join("\n");
           openModal("Text for Alec", `
             <p class="muted small" style="margin-top:0">Copy it, or share it straight to Messages.</p>

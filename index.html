@@ -5927,7 +5927,10 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
           <div class="card kb-safe-card">
             <div class="section-title" style="margin:0 0 .35rem">
               <h3>Safe to Spend Until Payday</h3>
-              <button type="button" class="secondary" id="kbSafeCalculate">Calculate from pattern</button>
+              <span style="display:inline-flex;gap:.5rem;flex-wrap:wrap">
+                <button type="button" class="secondary" id="kbDraftHusbandText">Draft text for Alec</button>
+                <button type="button" class="secondary" id="kbSafeCalculate">Calculate from pattern</button>
+              </span>
             </div>
             <div class="small" style="margin-bottom:.6rem">${nextLine}</div>
             <div class="kb-safe-top">
@@ -6017,6 +6020,44 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
         document.querySelector("#kbGasAmount")?.addEventListener("change", event => {
           card.foodGas.gas = Number(event.target.value || 0);
           kbRerenderDashboardKeepScroll();
+        });
+        document.querySelector("#kbDraftHusbandText")?.addEventListener("click", () => {
+          const model = kbSafeCardModel();
+          const checked = model.tables.flatMap(t => t.rows.filter(r => r.checked));
+          const lines = [
+            "Hi love, money update.",
+            "Cash available: " + money.format(model.cash),
+            model.next ? "Next money in: " + model.next.owner + ", " + shortMonthDay(model.next.landing) + " night, " + money.format(model.next.amount) : "",
+            "Bills to protect until then: " + money.format(model.protectTotal),
+            ...checked.map(r => "- " + r.payee + " " + money.format(r.displayAmount) + (r.dueDate ? " due " + shortMonthDay(r.dueDate) : "")),
+            "Food and gas: " + money.format(model.foodGasTotal),
+            model.pendingTotal > 0 ? "Pending purchases not posted: " + money.format(model.pendingTotal) : "",
+            "Cushion we do not touch: " + money.format(model.cushion),
+            model.safe >= 0 ? "Safe to spend until payday: " + money.format(model.safe) : "We are short " + money.format(Math.abs(model.safe)) + " before payday, so no extra spending unless something changes."
+          ].filter(Boolean);
+          const text = lines.join("\n");
+          openModal("Text for Alec", `
+            <p class="muted small" style="margin-top:0">Copy it, or share it straight to Messages.</p>
+            <textarea id="kbHusbandText" readonly rows="12" style="width:100%">${escapeHtml(text)}</textarea>
+            <div class="toolbar" style="margin-top:.8rem;justify-content:space-between">
+              <button type="button" class="secondary" id="kbHusbandTextClose">Close</button>
+              <span style="display:inline-flex;gap:.5rem">
+                <button type="button" class="secondary" id="kbHusbandTextCopy">Copy</button>
+                <button type="button" id="kbHusbandTextShare">Share</button>
+              </span>
+            </div>`);
+          document.querySelector("#kbHusbandTextClose")?.addEventListener("click", closeModal);
+          document.querySelector("#kbHusbandTextCopy")?.addEventListener("click", async () => {
+            try { await navigator.clipboard.writeText(text); kbToast("Copied. Paste it in Messages."); }
+            catch {
+              const ta = document.querySelector("#kbHusbandText");
+              if (ta) { ta.select(); document.execCommand("copy"); kbToast("Copied. Paste it in Messages."); }
+            }
+          });
+          document.querySelector("#kbHusbandTextShare")?.addEventListener("click", async () => {
+            if (navigator.share) { try { await navigator.share({ text }); } catch {} }
+            else kbToast("Sharing is not available here. Use Copy instead.");
+          });
         });
         document.querySelector("#kbSafeCash")?.addEventListener("change", event => {
           state.jointAccountBalance = event.target.value;

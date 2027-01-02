@@ -6040,7 +6040,10 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
           const lines = [
             "Hi love ❤️ Money update.",
             "",
-            model.safe >= 0 ? "**Safe to spend: " + money.format(model.safe) + " until payday.**" : "**We're " + money.format(Math.abs(model.safe)) + " short until payday.**",
+            model.safe >= 0 ? "**Safe to spend: " + money.format(model.safe) + " until payday.**" : "**We're " + money.format(Math.abs(model.safe)) + " short until payday, including food and gas.**",
+            model.cash - totalBills >= 0
+              ? "Before the cushion we have " + money.format(model.cash - totalBills) + " left. With the cushion, " + (model.safe >= 0 ? money.format(model.safe) + " safe." : money.format(Math.abs(model.safe)) + " short.")
+              : "Short " + money.format(Math.abs(model.cash - totalBills)) + " before the cushion, " + money.format(Math.abs(model.safe)) + " short with the cushion.",
             "",
             "Cash available: " + money.format(model.cash),
             model.next ? "Next paycheck: " + model.next.owner + ", " + shortMonthDay(model.next.landing) + " at night (" + money.format(model.next.amount) + ")" : null,

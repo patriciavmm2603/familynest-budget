@@ -6047,6 +6047,7 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
             "",
             "**Pending bills:**",
             ...checked.map(r => "- " + (r.dueDate ? shortMonthDay(r.dueDate) + " | " : "") + r.payee + ": " + money.format(r.displayAmount)),
+            "**Bills only: " + money.format(model.protectTotal) + "**",
             model.foodGas.includeFood ? "- Food: " + money.format(Number(model.foodGas.food || 0)) : null,
             model.foodGas.includeGas ? "- Gas: " + money.format(Number(model.foodGas.gas || 0)) : null,
             model.pendingTotal > 0 ? "- Pending purchases: " + money.format(model.pendingTotal) : null,

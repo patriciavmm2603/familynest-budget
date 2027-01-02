@@ -6041,9 +6041,11 @@ function renderProtectionLists(month = currentMonth(), plan = safeNextPaycheckPl
             model.next ? "Next money in: " + model.next.owner + ", " + shortMonthDay(model.next.landing) + " night, " + money.format(model.next.amount) : "",
             "Bills to protect until then: " + money.format(model.protectTotal),
             ...checked.map(r => "- " + r.payee + " " + money.format(r.displayAmount) + (r.dueDate ? " due " + shortMonthDay(r.dueDate) : "")),
-            "Food and gas: " + money.format(model.foodGasTotal),
-            model.pendingTotal > 0 ? "Pending purchases not posted: " + money.format(model.pendingTotal) : "",
-            "Cushion we do not touch: " + money.format(model.cushion),
+            model.foodGas.includeFood ? "- Food " + money.format(Number(model.foodGas.food || 0)) : "",
+            model.foodGas.includeGas ? "- Gas " + money.format(Number(model.foodGas.gas || 0)) : "",
+            model.pendingTotal > 0 ? "- Pending purchases not posted " + money.format(model.pendingTotal) : "",
+            "- Cushion we do not touch " + money.format(model.cushion),
+            "Math: " + money.format(model.cash) + " cash - " + money.format(model.protectTotal) + " bills = " + money.format(model.cash - model.protectTotal) + ", then - " + money.format(model.foodGasTotal) + " food and gas - " + money.format(model.pendingTotal) + " pending - " + money.format(model.cushion) + " cushion = " + money.format(model.safe),
             model.safe >= 0 ? "Safe to spend until payday: " + money.format(model.safe) : "We are short " + money.format(Math.abs(model.safe)) + " before payday, so no extra spending unless something changes."
           ].filter(Boolean);
           const text = lines.join("\n");
